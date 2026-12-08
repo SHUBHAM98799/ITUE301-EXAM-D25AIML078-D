@@ -36,6 +36,26 @@ npm run dev
 
 The frontend defaults to `http://localhost:5173` and the backend defaults to `http://localhost:5000`. Run `npm run build` from `frontend` to create a production build.
 
+## Task 2 production build
+
+Both measurements use Vite's production build with the appointment API integration in place. The comparison changes only how `DoctorPanel` is imported and rendered. Sizes are raw bytes from the files in `frontend/dist/assets`.
+
+| DoctorPanel loading | Main JavaScript | DoctorPanel chunk |
+| --- | ---: | ---: |
+| Eager | 270,238 bytes | Included in main |
+| Lazy | 271,894 bytes | 327 bytes |
+
+The lazy build's main file is 1,656 bytes larger for this small panel. The split adds dynamic import and preload handling, and the panel's separate chunk is requested only when an authorized doctor opens `/doctor`.
+
+Keep MongoDB and the backend running. From `frontend`, build and start the production preview.
+
+```sh
+npm run build
+npm run preview -- --strictPort
+```
+
+Open `http://localhost:4173/` in Chrome. In DevTools → Network, enable **Disable cache** and **Preserve log**, and select **Slow 3G**. Filter by `DoctorPanel` and reload on the sign-in page. The filtered list should be empty. Sign in as the seeded doctor to open `/doctor`, then check that the separate `DoctorPanel-*.js` request appears. If your Chrome version uses different preset names, create a custom profile named Slow 3G with 500 kbit/s download and upload and 400 ms latency. Keep the Network request list visible when capturing evidence.
+
 ## API
 
 Use the base URL `http://localhost:5000/api/v1`. Send JSON for requests with a body. For protected routes, send the login token as `Authorization: Bearer <token>`. Tokens expire after one hour.

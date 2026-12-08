@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useAuth } from '../context/AuthContext'
 
 const apiUrl = import.meta.env.VITE_API_URL
 const timeSlots = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30']
 
 export default function BookAppointmentPage() {
+  const { token, logout } = useAuth()
   const [doctors, setDoctors] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -11,6 +13,9 @@ export default function BookAppointmentPage() {
   const [date, setDate] = useState('')
   const [timeSlot, setTimeSlot] = useState('')
   const [visitType, setVisitType] = useState('in-person')
+  const [submitting, setSubmitting] = useState(false)
+  const [bookingError, setBookingError] = useState('')
+  const [appointmentNo, setAppointmentNo] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -37,6 +42,38 @@ export default function BookAppointmentPage() {
   // The payable fee follows the selected doctor and visit type on each render.
   const payableFee = visitType === 'video' ? Math.round(consultationFee * 0.8) : consultationFee
 
+  async function bookAppointment(event) {
+    event.preventDefault()
+    if (submitting) return
+
+    setSubmitting(true)
+    setBookingError('')
+    setAppointmentNo('')
+    const fallback = 'Unable to book the appointment. Please try again.'
+
+    try {
+      const response = await fetch(`${apiUrl}/api/v1/appointments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ doctorId, date, timeSlot, visitType }),
+      })
+      if (response.status === 401) {
+        logout()
+        return
+      }
+      const result = await response.json()
+      if (!response.ok || !result.success) {
+        setBookingError(result.message || fallback)
+        return
+      }
+      setAppointmentNo(result.data.appointmentNo)
+    } catch {
+      setBookingError(fallback)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <>
       <header className="page-heading">
@@ -44,7 +81,7 @@ export default function BookAppointmentPage() {
         <p className="page-description">Choose your doctor, visit date, and time slot.</p>
       </header>
       <div className="booking-layout">
-        <form className="panel form-stack booking-form" onSubmit={(event) => event.preventDefault()}>
+        <form className="panel form-stack booking-form" onSubmit={bookAppointment}>
           <label>
             Doctor
             <select value={doctorId} onChange={(event) => setDoctorId(event.target.value)} disabled={loading || doctors.length === 0} required>
@@ -79,6 +116,13 @@ export default function BookAppointmentPage() {
               <option value="video">Video</option>
             </select>
           </label>
+          <button className="button-primary" type="submit" disabled={submitting || !selectedDoctor?.isAvailable}>
+            {submitting ? 'Booking…' : 'Book appointment'}
+          </button>
+          {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
+          {appointmentNo && (
+            <p className="form-success" role="status">Appointment booked. Your appointment number is <strong>{appointmentNo}</strong>.</p>
+          )}
         </form>
         <aside className="panel fee-panel" aria-live="polite">
           <h2>Payable fee</h2>

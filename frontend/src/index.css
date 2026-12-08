@@ -163,7 +163,9 @@ button:disabled { cursor: wait; opacity: .7; }
 .button-secondary { border-color: var(--border); background: #fff; color: var(--blue); }
 .button-secondary:hover { background: #eef5fd; }
 .form-error { color: #9a2929; }
+.form-success { color: #145b56; overflow-wrap: anywhere; }
 .empty-state { color: var(--muted); }
+.appointment-filters, .appointment-feedback { margin-bottom: 1.15rem; }
 
 .fee-panel { background: #edf9f6; border-color: #bbded8; }
 .fee-panel h2 { color: #145b56; margin-bottom: .5rem; }

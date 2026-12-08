@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
 
 const AuthContext = createContext(null)
 const storageKey = 'medislot-auth'
@@ -36,10 +36,10 @@ export function AuthProvider({ children }) {
     setSession(nextSession)
   }
 
-  function logout() {
+  const logout = useCallback(() => {
     localStorage.removeItem(storageKey)
     setSession(null)
-  }
+  }, [])
 
   return (
     <AuthContext.Provider value={{ user, token, role, login, logout }}>
