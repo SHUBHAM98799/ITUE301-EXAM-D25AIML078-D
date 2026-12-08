@@ -2,6 +2,7 @@ const express = require('express')
 const { randomInt } = require('node:crypto')
 const Appointment = require('../models/Appointment')
 const Doctor = require('../models/Doctor')
+const appointmentEvents = require('../events/appointmentEvents')
 const { activeStatuses } = require('../appointmentOptions')
 const authGuard = require('../middleware/authGuard')
 const authorize = require('../middleware/authorize')
@@ -31,6 +32,14 @@ router.post('/', authGuard, authorize('patient'), validateAppointment, async (re
     timeSlot,
     visitType,
     fee,
+  })
+
+  // The reminder runs in the background while the API prepares its response.
+  appointmentEvents.emit('appointment-booked', {
+    appointmentNo: appointment.appointmentNo,
+    doctorName: doctor.name,
+    date: appointment.date,
+    timeSlot: appointment.timeSlot,
   })
 
   await appointment.populate('doctorId', 'name specialization')

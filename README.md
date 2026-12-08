@@ -64,8 +64,8 @@ Use the base URL `http://localhost:5000/api/v1`. Send JSON for requests with a b
 | --- | --- | --- | --- |
 | POST | `/auth/register` | Public | `name`, `email`, `password`, `phone`. Creates a patient and returns their profile. |
 | POST | `/auth/login` | Public | `email`, `password`. Returns `data.user` and `data.token`. |
-| GET | `/doctors` | Public | Lists doctors with fees and availability. |
-| PATCH | `/doctors/:id` | Doctor | Toggles the doctor's availability. |
+| GET | `/doctors` | Public | Lists doctors with fees and availability. Sets `X-Cache` to `MISS` or `HIT`. |
+| PATCH | `/doctors/:id` | Doctor | Toggles the doctor's availability and clears the doctor list cache. |
 | POST | `/appointments` | Patient | `doctorId`, `date`, `timeSlot`, `visitType`. Returns the booking. |
 | GET | `/appointments/my` | Patient | Lists the patient's appointments, newest date first. |
 | PATCH | `/appointments/:id/cancel` | Patient owner | Cancels a booked appointment. |
@@ -79,3 +79,32 @@ Bookings progress from `booked` to `checked-in`, then `in-consultation`, then `c
 
 The API is Level 2 because it uses resource URLs, HTTP methods, and HTTP status codes to convey outcomes.
 Responses contain no hypermedia links for discovering available actions.
+
+## Task 5 cache timings
+
+The doctor list uses the `doctors:all` key with a 60-second TTL. A successful availability toggle clears the key, so the next request reads the latest data from MongoDB.
+
+Measured with Postman CLI 1.75.0 against one local backend and an isolated local MongoDB database. The first pair started with an empty cache. Successful doctor toggles cleared the cache between pairs, and the second toggle restored the original availability.
+
+| GET /api/v1/doctors | Pair 1 | Pair 2 | Pair 3 | Average |
+| --- | ---: | ---: | ---: | ---: |
+| `X-Cache: MISS` | 6 ms | 3 ms | 2 ms | 3.67 ms |
+| `X-Cache: HIT` | 2 ms | 1 ms | 2 ms | 1.67 ms |
+
+Cache hits averaged 2.00 ms faster across these three local request pairs.
+
+### Reminder processing and Postman evidence
+
+A successful booking emits `appointment-booked`. The registered listener logs a start line, waits two seconds to simulate an SMS, and logs a done line. The API returns `201 Created` while the reminder is waiting.
+
+1. Start a fresh local backend with `npm start` from `backend`. In Postman, send `GET http://localhost:5000/api/v1/doctors`. Open the response **Headers** tab and capture `200 OK`, the response time, and `X-Cache: MISS`.
+2. Send the same GET again within 60 seconds. Capture the response headers with `X-Cache: HIT`. To demonstrate invalidation, sign in as a doctor, send an authenticated `PATCH /api/v1/doctors/:id`, then repeat the GET. The response should show `MISS` and the new availability. Toggle the same doctor back to restore the original value.
+3. In Postman, sign in as the seeded patient using `POST /api/v1/auth/login`. Copy `data.token` into **Authorization → Bearer Token** on a `POST /api/v1/appointments` request. Send JSON with an available `doctorId`, a future `date` in `YYYY-MM-DD`, a free `timeSlot` such as `09:00`, and `visitType` set to `video` or `in-person`.
+4. Check for `201 Created` in Postman. After the reminder finishes, capture the **backend terminal** with the matching `[REMINDER] start`, `[POST] [/api/v1/appointments] [201]`, and `[REMINDER] done` lines visible in that order. Keep passwords and tokens out of the screenshots.
+
+### Scaling to three backend instances
+
+- Behind a load balancer, three local caches can disagree after an update. A shared Redis cache gives every instance the same doctor list and invalidation.
+- In-process EventEmitter reminders can be lost on restart. A durable RabbitMQ queue and worker allow retries, with idempotency to avoid duplicate reminders.
+- Two instances can read the same slot as free. The existing MongoDB partial unique index allows just one active booking for that slot.
+- Keep API instances stateless so any instance can handle a request using shared database, cache, and queue services with the same JWT signing configuration.

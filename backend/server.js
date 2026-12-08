@@ -12,6 +12,8 @@ const errorHandler = require('./middleware/errorHandler')
 const authRoutes = require('./routes/auth')
 const doctorRoutes = require('./routes/doctors')
 const appointmentRoutes = require('./routes/appointments')
+const appointmentEvents = require('./events/appointmentEvents')
+const sendReminder = require('./listeners/reminderListener')
 
 const app = express()
 const port = process.env.PORT || 5000
@@ -36,6 +38,7 @@ async function startServer() {
     await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 })
     // Wait for the unique email and appointment slot indexes before accepting requests.
     await Promise.all([User.init(), Doctor.init(), Appointment.init()])
+    appointmentEvents.on('appointment-booked', sendReminder)
     app.listen(port, (error) => {
       if (error) {
         console.error(`Unable to start the MediSlot backend (${error.code}). Check PORT.`)
