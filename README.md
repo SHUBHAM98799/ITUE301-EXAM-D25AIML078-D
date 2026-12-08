@@ -15,13 +15,18 @@ On PowerShell, use `New-Item -ItemType Directory -Force .mongodb` for the direct
 
 Create `backend/.env` and `frontend/.env` from their respective `.env.example` files if the local copies are missing. The backend uses `MONGO_URI`, `JWT_SECRET`, and `PORT`. Generate a private replacement for the `JWT_SECRET` placeholder with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. The frontend uses `VITE_API_URL` for the backend base URL. Keep local `.env` files out of Git.
 
-Run each app in its own terminal from the repository root.
+To seed and start the backend, run these commands from the repository root.
 
 ```sh
 cd backend
 npm ci
+npm run seed
 npm start
 ```
+
+The seed creates three demo doctors, including one unavailable doctor, and prints the passwords for `patient@medislot.test` and `doctor@medislot.test`. Run it against your local database. Each seed run resets those demo passwords and restores the three demo doctor records to their original values.
+
+Start the frontend in a separate terminal from the repository root.
 
 ```sh
 cd frontend
@@ -29,4 +34,28 @@ npm ci
 npm run dev
 ```
 
-The frontend defaults to `http://localhost:5173` and the backend defaults to `http://localhost:5000`. Run `npm run build` from `frontend` to create a production build. The initialization milestone provides a frontend starter page and a backend startup that connects to MongoDB.
+The frontend defaults to `http://localhost:5173` and the backend defaults to `http://localhost:5000`. Run `npm run build` from `frontend` to create a production build.
+
+## API
+
+Use the base URL `http://localhost:5000/api/v1`. Send JSON for requests with a body. For protected routes, send the login token as `Authorization: Bearer <token>`. Tokens expire after one hour.
+
+| Method | Path | Access | Request body or result |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | Public | `name`, `email`, `password`, `phone`. Creates a patient and returns their profile. |
+| POST | `/auth/login` | Public | `email`, `password`. Returns `data.user` and `data.token`. |
+| GET | `/doctors` | Public | Lists doctors with fees and availability. |
+| PATCH | `/doctors/:id` | Doctor | Toggles the doctor's availability. |
+| POST | `/appointments` | Patient | `doctorId`, `date`, `timeSlot`, `visitType`. Returns the booking. |
+| GET | `/appointments/my` | Patient | Lists the patient's appointments, newest date first. |
+| PATCH | `/appointments/:id/cancel` | Patient owner | Cancels a booked appointment. |
+| PATCH | `/appointments/:id/status` | Doctor | `status`. Advances the appointment by one step. |
+
+Success responses use `{ success: true, data }`. Errors use `{ success: false, message }`. Use MongoDB `_id` in URL parameters. Booking with a date such as `2030-01-15` stores that day at midnight UTC. The available slots run from `09:00` through `12:30` in 30-minute steps. The visit type defaults to `in-person`. For `video`, the server charges 80% of the consultation fee rounded to the nearest rupee.
+
+Bookings progress from `booked` to `checked-in`, then `in-consultation`, then `completed`. Only a `booked` appointment can be cancelled. The `unique_active_slot` partial unique index covers all four non-cancelled statuses, so MongoDB rejects simultaneous bookings for the same slot and allows rebooking after cancellation. This index uses MongoDB 6.0 or newer.
+
+### Richardson Maturity Model
+
+The API is Level 2 because it uses resource URLs, HTTP methods, and HTTP status codes to convey outcomes.
+Responses contain no hypermedia links for discovering available actions.
